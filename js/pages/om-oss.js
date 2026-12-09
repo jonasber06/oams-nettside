@@ -242,7 +242,10 @@ async function initOmOss() {
             <div class="btn-wrap">
               <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-outline-red">
                 <span class="btn-doc-text"></span>
-                <span class="btn-doc-arrow" aria-hidden="true">&nearr;</span>
+                <svg class="btn-arrow btn-doc-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="7" y1="17" x2="17" y2="7"></line>
+                  <polyline points="7 7 17 7 17 17"></polyline>
+                </svg>
               </a>
             </div>
           `;
