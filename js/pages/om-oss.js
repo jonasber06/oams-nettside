@@ -6,6 +6,7 @@
 
 import { getSupabase } from '../supabase-client.js';
 import { renderFormattedText } from '../text-format.js';
+import { escapeHtml, renderSomeSection } from '../cms-helpers.js';
 
 // SVG-ikoner for dokumenter
 const ICONS = {
@@ -50,49 +51,6 @@ const DEFAULT_ROLES = [
   { title: 'PR- og webansvarlig', member_name: null, email: 'admin@oams.no', sort_order: 4, visible: true }
 ];
 
-const DEFAULT_SOME = {
-  title: 'Interessert? Følg oss!',
-  text: 'Datoer, påmeldingslenker og fortløpende oppdateringer om alle kommende kurs og arrangementer legges ut på våre sosiale medier.\nFølg oss for å sikre deg plass!',
-  facebook_label: 'Facebook',
-  facebook_url: 'https://www.facebook.com/OsloAMS',
-  instagram_label: 'Instagram',
-  instagram_url: '#'
-};
-
-function sanitizeHref(rawHref) {
-  if (!rawHref) return '#';
-  const trimmed = String(rawHref).trim();
-  if (
-    trimmed.startsWith('https://') ||
-    trimmed.startsWith('http://') ||
-    trimmed.startsWith('mailto:') ||
-    trimmed.startsWith('tel:') ||
-    trimmed.startsWith('#') ||
-    /^[a-zA-Z0-9_./-]+(\?.*)?(#.*)?$/.test(trimmed)
-  ) {
-    return trimmed;
-  }
-  return '#';
-}
-
-function applyLinkHref(selector, rawUrl) {
-  const linkEl = document.querySelector(selector);
-  if (!linkEl) return;
-  const safeUrl = sanitizeHref(rawUrl);
-  linkEl.setAttribute('href', safeUrl);
-  if (safeUrl.startsWith('http://') || safeUrl.startsWith('https://')) {
-    linkEl.setAttribute('target', '_blank');
-    linkEl.setAttribute('rel', 'noopener noreferrer');
-  } else {
-    linkEl.removeAttribute('target');
-    linkEl.removeAttribute('rel');
-  }
-}
-
-function setMultilineText(el, text) {
-  renderFormattedText(el, text, { multiline: true });
-}
-
 function renderParagraphsWithBreaks(container, bodyOrParagraphs) {
   if (!container) return;
   container.innerHTML = '';
@@ -111,7 +69,7 @@ function renderParagraphsWithBreaks(container, bodyOrParagraphs) {
     .filter(Boolean)
     .forEach(block => {
       const p = document.createElement('p');
-      setMultilineText(p, block);
+      renderFormattedText(p, block);
       container.appendChild(p);
     });
 }
@@ -159,21 +117,7 @@ async function initOmOss() {
       }
 
       // SoMe-boks (delt med medisinstudent.html)
-      const some = sectionsMap.get('student.some') || sectionsMap.get('kurs.some') || DEFAULT_SOME;
-      if (some) {
-        const sTitle = document.querySelector('[data-cms="some-title"]');
-        const sText = document.querySelector('[data-cms="some-text"]');
-        const fbLabel = document.querySelector('[data-cms="some-facebook-label"]');
-        const igLabel = document.querySelector('[data-cms="some-instagram-label"]');
-
-        if (sTitle && some.title) renderFormattedText(sTitle, some.title, { multiline: false });
-        if (sText && some.text) setMultilineText(sText, some.text);
-        if (fbLabel && some.facebook_label) renderFormattedText(fbLabel, some.facebook_label, { multiline: false });
-        if (igLabel && some.instagram_label) renderFormattedText(igLabel, some.instagram_label, { multiline: false });
-
-        applyLinkHref('[data-cms-href="some-facebook-url"]', some.facebook_url || DEFAULT_SOME.facebook_url);
-        applyLinkHref('[data-cms-href="some-instagram-url"]', some.instagram_url || DEFAULT_SOME.instagram_url);
-      }
+      renderSomeSection(sectionsMap);
     }
 
     // 2. Rendrer Styreverv (med DEFAULT_ROLES som fallback)
@@ -262,16 +206,6 @@ async function initOmOss() {
   } catch (err) {
     console.warn('OAMS CMS: Feil under lasting av dynamisk innhold. Beholder statisk fallback.', err);
   }
-}
-
-function escapeHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
 }
 
 // Kjør umiddelbart dersom DOM allerede er parset

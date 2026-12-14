@@ -3,7 +3,7 @@
 // ==============================================================================
 
 import { requireAdmin } from '../auth-guard.js';
-import { showToast, setButtonSaving } from '../ui.js';
+import { showToast, setButtonSaving, escapeHtml } from '../ui.js';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../../../js/supabase-client.js';
 
 let supabaseClient = null;
@@ -242,15 +242,5 @@ async function revokeAdmin(email) {
     console.error('Feil ved sletting av bruker:', err);
     showToast(err.message || 'Kunne ikke slette bruker.', 'error');
   }
-}
-
-function escapeHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
 }
 

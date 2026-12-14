@@ -5,6 +5,7 @@
 
 import { getSupabase } from '../supabase-client.js';
 import { renderFormattedText } from '../text-format.js';
+import { applyLinkHref, renderSomeSection } from '../cms-helpers.js';
 
 const DEFAULT_HERO = {
   subheading: 'Praktisk akuttmedisin, kurs og fellesskap',
@@ -47,15 +48,6 @@ const DEFAULT_COURSES = [
   }
 ];
 
-const DEFAULT_SOME = {
-  title: 'Interessert? Følg oss!',
-  text: 'Datoer, påmeldingslenker og fortløpende oppdateringer om alle kommende kurs og arrangementer legges ut på våre sosiale medier.\nFølg oss for å sikre deg plass!',
-  facebook_label: 'Facebook',
-  facebook_url: 'https://www.facebook.com/OsloAMS',
-  instagram_label: 'Instagram',
-  instagram_url: '#'
-};
-
 const DEFAULT_MERCH = {
   title: 'OAMS-Merch!',
   text: 'Vil du sikre deg OAMS-klær og effekter? Send inn en forespørsel via vårt merch-skjema, så sjekker materialansvarlig lagerstatus og tar kontakt med deg om tilgjengelighet og hvor det kan hentes.',
@@ -75,40 +67,6 @@ const CHECK_ICON_SVG = `
     <polyline points="20 6 9 17 4 12" />
   </svg>
 `;
-
-function sanitizeHref(rawHref) {
-  if (!rawHref) return '#';
-  const trimmed = String(rawHref).trim();
-  if (
-    trimmed.startsWith('https://') ||
-    trimmed.startsWith('http://') ||
-    trimmed.startsWith('mailto:') ||
-    trimmed.startsWith('tel:') ||
-    trimmed.startsWith('#') ||
-    /^[a-zA-Z0-9_./-]+(\?.*)?(#.*)?$/.test(trimmed)
-  ) {
-    return trimmed;
-  }
-  return '#';
-}
-
-function applyLinkHref(selector, rawUrl) {
-  const linkEl = document.querySelector(selector);
-  if (!linkEl) return;
-  const safeUrl = sanitizeHref(rawUrl);
-  linkEl.setAttribute('href', safeUrl);
-  if (safeUrl.startsWith('http://') || safeUrl.startsWith('https://')) {
-    linkEl.setAttribute('target', '_blank');
-    linkEl.setAttribute('rel', 'noopener noreferrer');
-  } else {
-    linkEl.removeAttribute('target');
-    linkEl.removeAttribute('rel');
-  }
-}
-
-function setMultilineText(el, text) {
-  renderFormattedText(el, text, { multiline: true });
-}
 
 async function initKurs() {
   try {
@@ -149,7 +107,7 @@ async function initKurs() {
       const mBtnLabel = document.querySelector('[data-cms="medlem-btn-label"]');
 
       if (mTitle && medlemskap.title) renderFormattedText(mTitle, medlemskap.title, { multiline: false });
-      if (mLead && medlemskap.lead) setMultilineText(mLead, medlemskap.lead);
+      if (mLead && medlemskap.lead) renderFormattedText(mLead, medlemskap.lead);
       if (mBtnLabel && medlemskap.button_label) renderFormattedText(mBtnLabel, medlemskap.button_label, { multiline: false });
       applyLinkHref('[data-cms-href="medlem-btn-url"]', medlemskap.button_url || DEFAULT_MEDLEMSKAP.button_url);
     }
@@ -160,7 +118,7 @@ async function initKurs() {
       const pTitle = document.querySelector('[data-cms="portefolje-title"]');
       const pText = document.querySelector('[data-cms="portefolje-text"]');
       if (pTitle && portefolje.title) renderFormattedText(pTitle, portefolje.title, { multiline: false });
-      if (pText && portefolje.text) setMultilineText(pText, portefolje.text);
+      if (pText && portefolje.text) renderFormattedText(pText, portefolje.text);
     }
 
     // 4. Kurskort på medisinstudent.html ([data-cms-list="courses"])
@@ -185,7 +143,7 @@ async function initKurs() {
         `;
 
         renderFormattedText(card.querySelector('.short-course-title'), course.title || '', { multiline: false });
-        setMultilineText(card.querySelector('.short-course-desc'), course.description || '');
+        renderFormattedText(card.querySelector('.short-course-desc'), course.description || '');
         if (hasTarget) {
           renderFormattedText(card.querySelector('.short-course-target-text'), course.target_group.trim(), { multiline: false });
         }
@@ -208,28 +166,14 @@ async function initKurs() {
         `;
 
         renderFormattedText(card.querySelector('.course-clean-title'), course.title || '', { multiline: false });
-        setMultilineText(card.querySelector('.course-clean-desc'), course.description || '');
+        renderFormattedText(card.querySelector('.course-clean-desc'), course.description || '');
 
         indexCoursesContainer.appendChild(card);
       });
     }
 
-    // 6. SoMe-boks (på medisinstudent.html)
-    const some = sectionsMap.get('student.some') || sectionsMap.get('kurs.some') || DEFAULT_SOME;
-    if (some) {
-      const sTitle = document.querySelector('[data-cms="some-title"]');
-      const sText = document.querySelector('[data-cms="some-text"]');
-      const fbLabel = document.querySelector('[data-cms="some-facebook-label"]');
-      const igLabel = document.querySelector('[data-cms="some-instagram-label"]');
-
-      if (sTitle && some.title) renderFormattedText(sTitle, some.title, { multiline: false });
-      if (sText && some.text) setMultilineText(sText, some.text);
-      if (fbLabel && some.facebook_label) renderFormattedText(fbLabel, some.facebook_label, { multiline: false });
-      if (igLabel && some.instagram_label) renderFormattedText(igLabel, some.instagram_label, { multiline: false });
-
-      applyLinkHref('[data-cms-href="some-facebook-url"]', some.facebook_url || DEFAULT_SOME.facebook_url);
-      applyLinkHref('[data-cms-href="some-instagram-url"]', some.instagram_url || DEFAULT_SOME.instagram_url);
-    }
+    // 6. SoMe-boks (delt med om_oss.html)
+    renderSomeSection(sectionsMap);
 
     // 7. Merch-seksjon (på medisinstudent.html)
     const merch = sectionsMap.get('student.merch') || sectionsMap.get('kurs.merch') || DEFAULT_MERCH;
@@ -241,7 +185,7 @@ async function initKurs() {
       const mItemsContainer = document.querySelector('[data-cms-list="merch-items"]');
 
       if (mTitle && merch.title) renderFormattedText(mTitle, merch.title, { multiline: false });
-      if (mText && merch.text) setMultilineText(mText, merch.text);
+      if (mText && merch.text) renderFormattedText(mText, merch.text);
       if (mBtnLabel && merch.button_label) renderFormattedText(mBtnLabel, merch.button_label, { multiline: false });
       if (mListTitle && merch.list_title) renderFormattedText(mListTitle, merch.list_title, { multiline: false });
 

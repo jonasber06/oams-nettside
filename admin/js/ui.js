@@ -2,6 +2,16 @@
 // OAMS CMS - Admin UI Helpers
 // ==============================================================================
 
+export function escapeHtml(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 export function showToast(message, type = 'success') {
   let toast = document.getElementById('adminToast');
   if (!toast) {
@@ -239,8 +249,14 @@ export function applyBoldToField(field) {
   field.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-function renderInlineBoldPreview(el, rawText) {
+export function renderInlineBoldPreview(el, rawText, { emptyPlaceholder = '' } = {}) {
+  if (!el) return;
   el.textContent = '';
+  const text = String(rawText || '').trim();
+  if (!text && emptyPlaceholder) {
+    el.textContent = emptyPlaceholder;
+    return;
+  }
   const lines = String(rawText || '').replace(/\r\n/g, '\n').split('\n');
   lines.forEach((line, lineIdx) => {
     if (lineIdx > 0) el.appendChild(document.createElement('br'));

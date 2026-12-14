@@ -3,7 +3,7 @@
 // ==============================================================================
 
 import { requireAdmin } from '../auth-guard.js';
-import { showToast, setButtonSaving, createAutoSaver } from '../ui.js';
+import { showToast, setButtonSaving, createAutoSaver, escapeHtml, applyBoldToField, renderInlineBoldPreview } from '../ui.js';
 
 let supabaseClient = null;
 let autoSaver = null;
@@ -386,56 +386,6 @@ function addBenefitRow() {
 // PRAKTISK INFORMASJON (PUNKT-OBJEKTER MED STØTTE FOR FET SKRIFT)
 // ==============================================================================
 
-function renderFormattedPreview(el, rawText) {
-  if (!el) return;
-  el.innerHTML = '';
-  const text = String(rawText || '').trim();
-  if (!text) {
-    el.textContent = 'Forhåndsvisning vises her...';
-    return;
-  }
-
-  const lines = text.replace(/\r\n/g, '\n').split('\n');
-  lines.forEach((line, lineIdx) => {
-    if (lineIdx > 0) el.appendChild(document.createElement('br'));
-    const parts = line.split(/(\*\*[^*]+\*\*)/g);
-    parts.forEach(part => {
-      if (!part) return;
-      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-        const strong = document.createElement('strong');
-        strong.textContent = part.slice(2, -2);
-        el.appendChild(strong);
-      } else {
-        el.appendChild(document.createTextNode(part));
-      }
-    });
-  });
-}
-
-function applyBoldToTextarea(textarea) {
-  if (!textarea) return;
-  const start = textarea.selectionStart ?? 0;
-  const end = textarea.selectionEnd ?? 0;
-  const value = textarea.value;
-  const selected = value.slice(start, end);
-
-  if (selected) {
-    const replacement = (selected.startsWith('**') && selected.endsWith('**') && selected.length > 4)
-      ? selected.slice(2, -2)
-      : `**${selected}**`;
-    textarea.value = value.slice(0, start) + replacement + value.slice(end);
-    textarea.focus();
-    textarea.setSelectionRange(start, start + replacement.length);
-  } else {
-    const placeholder = '**fet tekst**';
-    textarea.value = value.slice(0, start) + placeholder + value.slice(end);
-    textarea.focus();
-    textarea.setSelectionRange(start + 2, start + placeholder.length - 2);
-  }
-
-  textarea.dispatchEvent(new Event('input', { bubbles: true }));
-}
-
 function syncPracticalItemsFromDom() {
   const cards = document.querySelectorAll('#practicalItemsList > .practical-item-card');
   cards.forEach((card, idx) => {
@@ -509,14 +459,15 @@ function renderPracticalItemsList() {
 
     const textarea = card.querySelector('.practical-text-input');
     const previewContent = card.querySelector('.practical-preview-content');
-    renderFormattedPreview(previewContent, item.text || '');
+    const previewOpts = { emptyPlaceholder: 'Forhåndsvisning vises her...' };
+    renderInlineBoldPreview(previewContent, item.text || '', previewOpts);
 
     textarea.addEventListener('input', () => {
-      renderFormattedPreview(previewContent, textarea.value);
+      renderInlineBoldPreview(previewContent, textarea.value, previewOpts);
     });
 
     card.querySelector('.btn-format-bold').addEventListener('click', () => {
-      applyBoldToTextarea(textarea);
+      applyBoldToField(textarea);
     });
 
     card.querySelector('.btn-move-up').addEventListener('click', () => movePracticalItem(index, -1));
@@ -757,13 +708,4 @@ async function saveAll({ isAuto = false, triggerBtn = null } = {}) {
   } finally {
     if (triggerBtn) setButtonSaving(triggerBtn, false);
   }
-}
-
-function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }

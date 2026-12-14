@@ -3,7 +3,7 @@
 // ==============================================================================
 
 import { requireAdmin } from '../auth-guard.js';
-import { showToast, setButtonSaving, createAutoSaver } from '../ui.js';
+import { showToast, setButtonSaving, createAutoSaver, escapeHtml } from '../ui.js';
 
 let supabaseClient = null;
 let autoSaver = null;
@@ -682,14 +682,4 @@ async function saveAll({ isAuto = false, triggerBtn = null } = {}) {
     }
     throw err;
   }
-}
-
-function escapeHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
 }

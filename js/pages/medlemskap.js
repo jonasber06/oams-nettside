@@ -6,6 +6,7 @@
 
 import { getSupabase } from '../supabase-client.js';
 import { renderFormattedText } from '../text-format.js';
+import { sanitizeHref, applyLinkHref } from '../cms-helpers.js';
 
 const BENEFIT_ICONS = {
   pulse: `
@@ -153,36 +154,6 @@ function resolvePracticalButtons(practical) {
     });
   }
   return legacy.length > 0 ? legacy : DEFAULT_PRACTICAL.buttons;
-}
-
-function sanitizeHref(rawHref) {
-  if (!rawHref) return '#';
-  const trimmed = String(rawHref).trim();
-  if (
-    trimmed.startsWith('https://') ||
-    trimmed.startsWith('http://') ||
-    trimmed.startsWith('mailto:') ||
-    trimmed.startsWith('tel:') ||
-    trimmed.startsWith('#') ||
-    /^[a-zA-Z0-9_./-]+(\?.*)?(#.*)?$/.test(trimmed)
-  ) {
-    return trimmed;
-  }
-  return '#';
-}
-
-function applyLinkHref(selector, rawUrl) {
-  const linkEl = document.querySelector(selector);
-  if (!linkEl) return;
-  const safeUrl = sanitizeHref(rawUrl);
-  linkEl.setAttribute('href', safeUrl);
-  if (safeUrl.startsWith('http://') || safeUrl.startsWith('https://')) {
-    linkEl.setAttribute('target', '_blank');
-    linkEl.setAttribute('rel', 'noopener noreferrer');
-  } else {
-    linkEl.removeAttribute('target');
-    linkEl.removeAttribute('rel');
-  }
 }
 
 async function initMedlemskap() {

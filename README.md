@@ -8,19 +8,20 @@ Offisiell nettside og innebygd innholdssystem (CMS) for **Oslo Akuttmedisinske S
 
 ### Offentlige sider
 - **Forsiden (`index.html`)** – Fullskjerms hero-seksjon med hurtiglenker, introduksjon til førstehjelpskurs (`forside.intro`), dynamisk bildekarusell (`forside.slideshow`) og kontaktinfo-boks synkronisert med `kontakt_oss`.
-- **Om oss (`om_oss.html`)** – Informasjon om foreningen (`om_oss.hero`, `om_oss.hvem_er_vi`), dynamisk styreoversikt med roller, e-post og profilbilder (`board_roles`), samt lenker til offentlige dokumenter (`documents`).
+- **Om oss (`om_oss.html`)** – Informasjon om foreningen (`om_oss.hero`, `om_oss.hvem_er_vi`), dynamisk styreoversikt med roller, e-post og profilbilder (`board_roles`), lenker til offentlige dokumenter (`documents`) og delt SoMe-boks synkronisert med `medisinstudent.html`.
 - **For medisinstudenter (`medisinstudent.html`) & Merch-skjema (`merchForm.html`)** – Medlemskapsinformasjon og Vipps-lenke (`student.medlemskap`), oversikt over interne kurs (`courses`), sosiale medier (`student.some`), OAMS-merch (`student.merch`) og bestillingsskjema for merch med støtte for flere plagg (opptil 5) per bestilling via FormSubmit.
-- **OAMS-Medlemskap (`medlemskap.html`)** – Egen medlemskapsside med samme Vipps-boks som på `medisinstudent.html`, dynamiske fordelsbokser med ikonvalg (`medlemskap.info`) og praktisk informasjon (`medlemskap.practical`) lastet fra Supabase.
+- **OAMS-Medlemskap (`medlemskap.html`)** – Egen medlemskapsside med samme Vipps-boks som på `medisinstudent.html`, dynamiske fordelsbokser med ikonvalg (`medlemskap.info`) og praktisk informasjon med valgfrie handlingsknapper (`medlemskap.practical`) lastet fra Supabase.
 - **Kontakt oss (`kontakt_oss.html`)** – Kontaktpunkter (adresse, e-post m.m. i `kontakt_oss.kontaktinfo`) og lenker til sosiale medier (`kontakt_oss.socials`).
 - **Book oss (`bookoss.html`) & Bestillingsskjema (`bookForm.html`)** – Informasjon om eksterne kurs og bestillingsskjema med direkte e-postinnsending via FormSubmit (`fetch` til `https://formsubmit.co/ajax/...`).
+- **Automatisk mørk modus** – De offentlige sidene følger automatisk enhetens/systemets lys- og mørk-modus via `prefers-color-scheme` i `style.css`.
 
 ### Admin-panel (`/admin`)
 - **Innlogging & tilgangskontroll (`admin/login.html`, `admin/js/auth-guard.js`)** – Autentisering via Supabase Auth. Kun brukere med `role = 'ADMIN'` i `profiles`-tabellen får tilgang til admin-sidene.
 - **Dashboard (`admin/index.html`)** – Oversikt med snarveier til alle redigerbare deler av nettsiden.
-- **Rediger Forsiden (`admin/forside.html`)** – Redigering av introseksjon, dynamisk bildekarusell (legg til/slett bilder, endre rekkefølge med piler eller dra-og-slipp, last opp bilder) og tekst i kontaktboksen.
-- **Rediger Om oss (`admin/om-oss.html`)** – Redigering av hero, brødtekst, styreverv (inkl. profilbilder og rekkefølge) og dokumenter.
-- **Rediger Medisinstudent (`admin/medisinstudent.html`)** – Redigering av medlemskap/Vipps-boks, kursportefølje (`courses`), sosiale medier og merch-boks.
-- **Rediger OAMS-Medlemskap (`admin/medlemskap.html`)** – Redigering av hero, fordelsbokser (tekst, SVG-ikon fra dropdown, legge til/slette/flytte; oddetall sentrerer siste boks) og praktisk informasjon (enkeltpunkter som objekter).
+- **Rediger Forsiden (`admin/forside.html`)** – Redigering av introseksjon, dynamisk bildekarusell (legg til/slett bilder, endre rekkefølge med piler eller dra-og-slipp, last opp bilder) og kontaktinfo (synkronisert med `Kontakt oss`).
+- **Rediger Om oss (`admin/om-oss.html`)** – Redigering av hero, brødtekst, styreverv (inkl. profilbilder og rekkefølge), dokumenter og delt SoMe-boks (synkronisert med `Medisinstudent`).
+- **Rediger Medisinstudent (`admin/medisinstudent.html`)** – Redigering av medlemskap/Vipps-boks, kursportefølje (`courses`), delt SoMe-boks og merch-boks.
+- **Rediger OAMS-Medlemskap (`admin/medlemskap.html`)** – Redigering av hero, fordelsbokser (tekst, SVG-ikon fra dropdown, legge til/slette/flytte; oddetall sentrerer siste boks) samt praktisk informasjon med punkter og handlingsknapper som egne objekter.
 - **Rediger Kontakt oss (`admin/kontakt-oss.html`)** – Redigering av kontaktpunkter og sosiale medier-kanaler (oppdaterer både `kontakt_oss.html` og kontaktboksen på forsiden).
 - **Fet skrift i alle tekstfelt** – Alle tekstfelt i admin-panelet støtter `**fet tekst**` via hurtigtast (`Cmd+B` / `Ctrl+B`), flytende **B Fet**-knapp og live forhåndsvisning (`admin/js/ui.js`), og rendres XSS-sikkert på de offentlige sidene via `js/text-format.js`.
 - **Automatisk lagring (Auto-Save)** – Endringer lagres automatisk til Supabase (`createAutoSaver` i `admin/js/ui.js`) med debounce ved skriving, rask lagring ved valg/flytting/bildeopplasting og sanntids statusindikator øverst i panelet (`Cmd+S` / `Ctrl+S` støttes også for umiddelbar lagring).
@@ -55,6 +56,7 @@ oams-nettside/
 ├── assets/                     # Logoer, bakgrunnsbilder og favicons
 ├── js/
 │   ├── supabase-client.js      # Konfigurasjon og initiering av Supabase-klient
+│   ├── cms-helpers.js          # Delte hjelpefunksjoner og seksjonsrendrere (kontakt, SoMe m.m.)
 │   ├── text-format.js          # XSS-sikker rendring av tekst med **fet skrift**
 │   └── pages/                  # Frontend-skript som henter CMS-innhold fra Supabase
 │       ├── forside.js
@@ -74,6 +76,7 @@ oams-nettside/
 │   ├── admin.css               # Stilark for hele admin-panelet
 │   └── js/
 │       ├── auth-guard.js       # Tilgangssjekk og utlogging
+│       ├── contact-items-editor.js # Delt editor for kontaktpunkter (Forsiden & Kontakt oss)
 │       ├── login.js            # Innloggingslogikk
 │       ├── ui.js               # Toast-varsler, knapptilstand, createAutoSaver og fet-tekst-støtte
 │       └── editors/            # Logikk for de ulike admin-sidene
