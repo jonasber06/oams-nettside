@@ -4,11 +4,14 @@
 
 import { requireAdmin } from '../auth-guard.js';
 import { showToast, setButtonSaving, createAutoSaver, escapeHtml } from '../ui.js';
+import { createSectionSync } from '../section-sync.js';
 
 let supabaseClient = null;
 let autoSaver = null;
 let currentCourses = [];
 let deletedCourseIds = [];
+
+const sectionSync = createSectionSync();
 
 const DEFAULT_HERO = {
   subheading: 'Praktisk akuttmedisin, kurs og fellesskap',
@@ -112,10 +115,11 @@ if (document.readyState === 'loading') {
 async function loadContent() {
   try {
     const [sectionsRes, coursesRes] = await Promise.all([
-      supabaseClient.from('site_sections').select('key, content').in('page', ['student', 'kurs']),
+      supabaseClient.from('site_sections').select('key, content, updated_at').in('page', ['student', 'kurs']),
       supabaseClient.from('courses').select('*').order('sort_order', { ascending: true })
     ]);
 
+    sectionSync.loadFromRows(sectionsRes.data);
     const map = new Map((sectionsRes.data || []).map(s => [s.key, s.content]));
 
     // 1. Hero
@@ -174,6 +178,8 @@ async function loadContent() {
       ? merch.items
       : DEFAULT_MERCH.items;
     document.getElementById('merchItems').value = merchItemsArr.join('\n');
+
+    sectionSync.recordSnapshots(buildSectionsPayload());
 
   } catch (err) {
     console.error('Feil ved lasting av innhold:', err);
@@ -326,86 +332,69 @@ function addCourseRow() {
 // LAGRING TIL SUPABASE
 // ==============================================================================
 
-async function saveAll({ isAuto = false, triggerBtn = null } = {}) {
+function buildSectionsPayload() {
+  const heroContent = {
+    subheading: document.getElementById('heroSubheading').value.trim(),
+    title: document.getElementById('heroTitle').value.trim()
+  };
+
+  const medlemskapContent = {
+    title: document.getElementById('medlemTitle').value.trim(),
+    lead: document.getElementById('medlemLead').value.replace(/\r\n/g, '\n').trim(),
+    button_label: document.getElementById('medlemBtnLabel').value.trim(),
+    button_url: document.getElementById('medlemBtnUrl').value.trim() || '#'
+  };
+
+  const portefoljeContent = {
+    title: document.getElementById('portefoljeTitle').value.trim(),
+    text: document.getElementById('portefoljeText').value.trim()
+  };
+
+  const someContent = {
+    title: document.getElementById('someTitle').value.trim(),
+    text: document.getElementById('someText').value.replace(/\r\n/g, '\n').trim(),
+    facebook_label: document.getElementById('someFacebookLabel').value.trim() || 'Facebook',
+    facebook_url: document.getElementById('someFacebookUrl').value.trim() || '#',
+    instagram_label: document.getElementById('someInstagramLabel').value.trim() || 'Instagram',
+    instagram_url: document.getElementById('someInstagramUrl').value.trim() || '#'
+  };
+
+  const rawMerchItems = document.getElementById('merchItems').value.replace(/\r\n/g, '\n');
+  const merchItemsList = rawMerchItems
+    .split('\n')
+    .map(line => line.trim())
+    .filter(Boolean);
+
+  const merchContent = {
+    title: document.getElementById('merchTitle').value.trim(),
+    text: document.getElementById('merchText').value.replace(/\r\n/g, '\n').trim(),
+    button_label: document.getElementById('merchBtnLabel').value.trim(),
+    button_url: document.getElementById('merchBtnUrl').value.trim() || DEFAULT_MERCH.button_url,
+    list_title: document.getElementById('merchListTitle').value.trim(),
+    items: merchItemsList
+  };
+
+  return [
+    { key: 'student.hero', page: 'student', content: heroContent, label: 'Topp-banner (Hero)' },
+    { key: 'student.medlemskap', page: 'student', content: medlemskapContent, label: 'Bli medlem & Vipps-knapp' },
+    { key: 'student.portefolje_intro', page: 'student', content: portefoljeContent, label: 'Kursoversikt-overskrift' },
+    { key: 'student.some', page: 'student', content: someContent, label: 'Sosiale medier (SoMe-boks)' },
+    { key: 'student.merch', page: 'student', content: merchContent, label: 'OAMS-Merch' }
+  ];
+}
+
+async function saveAll({ isAuto = false, triggerBtn = null, force = false } = {}) {
   if (triggerBtn) setButtonSaving(triggerBtn, true);
 
   syncCoursesFromDom();
 
   try {
-    // 1. Seksjoner i site_sections
-    const heroContent = {
-      subheading: document.getElementById('heroSubheading').value.trim(),
-      title: document.getElementById('heroTitle').value.trim()
-    };
-
-    const medlemskapContent = {
-      title: document.getElementById('medlemTitle').value.trim(),
-      lead: document.getElementById('medlemLead').value.replace(/\r\n/g, '\n').trim(),
-      button_label: document.getElementById('medlemBtnLabel').value.trim(),
-      button_url: document.getElementById('medlemBtnUrl').value.trim() || '#'
-    };
-
-    const portefoljeContent = {
-      title: document.getElementById('portefoljeTitle').value.trim(),
-      text: document.getElementById('portefoljeText').value.trim()
-    };
-
-    const someContent = {
-      title: document.getElementById('someTitle').value.trim(),
-      text: document.getElementById('someText').value.replace(/\r\n/g, '\n').trim(),
-      facebook_label: document.getElementById('someFacebookLabel').value.trim() || 'Facebook',
-      facebook_url: document.getElementById('someFacebookUrl').value.trim() || '#',
-      instagram_label: document.getElementById('someInstagramLabel').value.trim() || 'Instagram',
-      instagram_url: document.getElementById('someInstagramUrl').value.trim() || '#'
-    };
-
-    const rawMerchItems = document.getElementById('merchItems').value.replace(/\r\n/g, '\n');
-    const merchItemsList = rawMerchItems
-      .split('\n')
-      .map(line => line.trim())
-      .filter(Boolean);
-
-    const merchContent = {
-      title: document.getElementById('merchTitle').value.trim(),
-      text: document.getElementById('merchText').value.replace(/\r\n/g, '\n').trim(),
-      button_label: document.getElementById('merchBtnLabel').value.trim(),
-      button_url: document.getElementById('merchBtnUrl').value.trim() || DEFAULT_MERCH.button_url,
-      list_title: document.getElementById('merchListTitle').value.trim(),
-      items: merchItemsList
-    };
-
-    const sectionUpserts = [
-      supabaseClient.from('site_sections').upsert({
-        key: 'student.hero',
-        page: 'student',
-        content: heroContent
-      }, { onConflict: 'key' }),
-      supabaseClient.from('site_sections').upsert({
-        key: 'student.medlemskap',
-        page: 'student',
-        content: medlemskapContent
-      }, { onConflict: 'key' }),
-      supabaseClient.from('site_sections').upsert({
-        key: 'student.portefolje_intro',
-        page: 'student',
-        content: portefoljeContent
-      }, { onConflict: 'key' }),
-      supabaseClient.from('site_sections').upsert({
-        key: 'student.some',
-        page: 'student',
-        content: someContent
-      }, { onConflict: 'key' }),
-      supabaseClient.from('site_sections').upsert({
-        key: 'student.merch',
-        page: 'student',
-        content: merchContent
-      }, { onConflict: 'key' })
-    ];
-
-    const sectionResults = await Promise.all(sectionUpserts);
-    for (const res of sectionResults) {
-      if (res.error) throw res.error;
-    }
+    // 1. Lagre endrede seksjoner i site_sections med optimistisk låsing (updated_at)
+    await sectionSync.saveSections(supabaseClient, buildSectionsPayload(), {
+      force,
+      onReload: () => loadContent(),
+      onForceSave: () => saveAll({ isAuto: false, triggerBtn: document.getElementById('saveTopBtn'), force: true })
+    });
 
     // 2. Slett fjernede kurs fra tabellen public.courses
     if (deletedCourseIds.length > 0) {

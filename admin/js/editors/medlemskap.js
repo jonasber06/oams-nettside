@@ -4,12 +4,15 @@
 
 import { requireAdmin } from '../auth-guard.js';
 import { showToast, setButtonSaving, createAutoSaver, escapeHtml, applyBoldToField, renderInlineBoldPreview } from '../ui.js';
+import { createSectionSync } from '../section-sync.js';
 
 let supabaseClient = null;
 let autoSaver = null;
 let currentBenefits = [];
 let currentPracticalItems = [];
 let currentPracticalButtons = [];
+
+const sectionSync = createSectionSync();
 
 const BUTTON_STYLES = {
   'outline-arrow': 'Rød ramme (med pil)',
@@ -196,11 +199,12 @@ async function loadContent() {
   try {
     const { data, error } = await supabaseClient
       .from('site_sections')
-      .select('key, content')
+      .select('key, content, updated_at')
       .eq('page', 'medlemskap');
 
     if (error) throw error;
 
+    sectionSync.loadFromRows(data);
     const map = new Map((data || []).map(s => [s.key, s.content]));
 
     // 1. Hero
@@ -242,6 +246,8 @@ async function loadContent() {
       style: BUTTON_STYLES[btn.style] ? btn.style : 'solid'
     }));
     renderPracticalButtonsList();
+
+    sectionSync.recordSnapshots(buildSectionsPayload());
 
   } catch (err) {
     console.error('Feil ved lasting av medlemskap-innhold:', err);
@@ -631,71 +637,62 @@ function addPracticalButtonRow() {
 // LAGRING TIL SUPABASE
 // ==============================================================================
 
-async function saveAll({ isAuto = false, triggerBtn = null } = {}) {
-  if (triggerBtn) setButtonSaving(triggerBtn, true);
-
+function buildSectionsPayload() {
   syncBenefitsFromDom();
   syncPracticalItemsFromDom();
   syncPracticalButtonsFromDom();
 
-  try {
-    const heroContent = {
-      title: document.getElementById('heroTitle').value.trim(),
-      subheading: document.getElementById('heroSubheading').value.trim()
-    };
+  const heroContent = {
+    title: document.getElementById('heroTitle').value.trim(),
+    subheading: document.getElementById('heroSubheading').value.trim()
+  };
 
-    const infoContent = {
-      title: document.getElementById('infoTitle').value.trim(),
-      text: document.getElementById('infoText').value.replace(/\r\n/g, '\n').trim(),
-      benefits: currentBenefits.map(b => ({
-        id: b.id || crypto.randomUUID(),
-        icon: BENEFIT_ICONS[b.icon] ? b.icon : 'pulse',
-        title: b.title || '',
-        description: b.description || ''
+  const infoContent = {
+    title: document.getElementById('infoTitle').value.trim(),
+    text: document.getElementById('infoText').value.replace(/\r\n/g, '\n').trim(),
+    benefits: currentBenefits.map(b => ({
+      id: b.id || crypto.randomUUID(),
+      icon: BENEFIT_ICONS[b.icon] ? b.icon : 'pulse',
+      title: b.title || '',
+      description: b.description || ''
+    }))
+  };
+
+  const practicalContent = {
+    title: document.getElementById('practicalTitle').value.trim(),
+    intro: document.getElementById('practicalIntro').value.trim(),
+    items: currentPracticalItems
+      .filter(item => item.text && item.text.trim() !== '')
+      .map(item => ({
+        id: item.id || crypto.randomUUID(),
+        text: item.text.trim()
+      })),
+    buttons: currentPracticalButtons
+      .filter(btn => btn.label && btn.label.trim() !== '')
+      .map(btn => ({
+        id: btn.id || crypto.randomUUID(),
+        label: btn.label.trim(),
+        url: btn.url.trim() || '#',
+        style: BUTTON_STYLES[btn.style] ? btn.style : 'solid'
       }))
-    };
+  };
 
-    const practicalContent = {
-      title: document.getElementById('practicalTitle').value.trim(),
-      intro: document.getElementById('practicalIntro').value.trim(),
-      items: currentPracticalItems
-        .filter(item => item.text && item.text.trim() !== '')
-        .map(item => ({
-          id: item.id || crypto.randomUUID(),
-          text: item.text.trim()
-        })),
-      buttons: currentPracticalButtons
-        .filter(btn => btn.label && btn.label.trim() !== '')
-        .map(btn => ({
-          id: btn.id || crypto.randomUUID(),
-          label: btn.label.trim(),
-          url: btn.url.trim() || '#',
-          style: BUTTON_STYLES[btn.style] ? btn.style : 'solid'
-        }))
-    };
+  return [
+    { key: 'medlemskap.hero', page: 'medlemskap', content: heroContent, label: 'Topp-banner (Hero)' },
+    { key: 'medlemskap.info', page: 'medlemskap', content: infoContent, label: 'Hva innebærer et OAMS-medlemskap?' },
+    { key: 'medlemskap.practical', page: 'medlemskap', content: practicalContent, label: 'Praktisk informasjon' }
+  ];
+}
 
-    const sectionUpserts = [
-      supabaseClient.from('site_sections').upsert({
-        key: 'medlemskap.hero',
-        page: 'medlemskap',
-        content: heroContent
-      }, { onConflict: 'key' }),
-      supabaseClient.from('site_sections').upsert({
-        key: 'medlemskap.info',
-        page: 'medlemskap',
-        content: infoContent
-      }, { onConflict: 'key' }),
-      supabaseClient.from('site_sections').upsert({
-        key: 'medlemskap.practical',
-        page: 'medlemskap',
-        content: practicalContent
-      }, { onConflict: 'key' })
-    ];
+async function saveAll({ isAuto = false, triggerBtn = null, force = false } = {}) {
+  if (triggerBtn) setButtonSaving(triggerBtn, true);
 
-    const results = await Promise.all(sectionUpserts);
-    for (const res of results) {
-      if (res.error) throw res.error;
-    }
+  try {
+    await sectionSync.saveSections(supabaseClient, buildSectionsPayload(), {
+      force,
+      onReload: () => loadContent(),
+      onForceSave: () => saveAll({ isAuto: false, triggerBtn: document.getElementById('saveTopBtn'), force: true })
+    });
 
     if (!isAuto) {
       showToast('Endringene på OAMS-Medlemskap ble lagret!', 'success');
@@ -703,8 +700,10 @@ async function saveAll({ isAuto = false, triggerBtn = null } = {}) {
     return true;
   } catch (err) {
     console.error('Feil ved lagring av medlemskap:', err);
-    showToast('Kunne ikke lagre: ' + (err.message || 'Ukjent feil'), 'error');
-    return false;
+    if (!isAuto) {
+      showToast('Kunne ikke lagre: ' + (err.message || 'Ukjent feil'), 'error');
+    }
+    throw err;
   } finally {
     if (triggerBtn) setButtonSaving(triggerBtn, false);
   }

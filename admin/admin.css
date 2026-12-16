@@ -1082,3 +1082,44 @@ textarea.form-control {
   color: var(--admin-text-muted);
   margin-right: 6px;
 }
+
+/* Konflikt-varsel ved samtidig redigering (section-sync.js) */
+.admin-conflict-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background-color: #fef2f2;
+  border: 1px solid #fca5a5;
+  border-left: 4px solid var(--admin-danger);
+  border-radius: var(--radius-md);
+  padding: 16px 20px;
+  margin-bottom: 24px;
+  color: #7f1d1d;
+}
+
+.admin-conflict-text {
+  flex: 1 1 320px;
+}
+
+.admin-conflict-text strong {
+  display: block;
+  font-family: var(--font-heading);
+  font-size: 0.96rem;
+  margin-bottom: 4px;
+}
+
+.admin-conflict-text p {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: #991b1b;
+}
+
+.admin-conflict-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex-shrink: 0;
+}

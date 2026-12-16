@@ -4,6 +4,7 @@
 
 import { requireAdmin } from '../auth-guard.js';
 import { showToast, setButtonSaving, createAutoSaver, escapeHtml } from '../ui.js';
+import { createSectionSync } from '../section-sync.js';
 
 let supabaseClient = null;
 let autoSaver = null;
@@ -11,6 +12,8 @@ let currentRoles = [];
 let currentDocs = [];
 let deletedRoleIds = [];
 let deletedDocIds = [];
+
+const sectionSync = createSectionSync();
 
 const DEFAULT_ROLES = [
   { title: 'Leder', member_name: null, email: 'post@oams.no', sort_order: 1, visible: true },
@@ -66,12 +69,13 @@ if (document.readyState === 'loading') {
 async function loadContent() {
   try {
     const [sectionsRes, rolesRes, docsRes] = await Promise.all([
-      supabaseClient.from('site_sections').select('key, content').in('page', ['om_oss', 'student', 'kurs']),
+      supabaseClient.from('site_sections').select('key, content, updated_at').in('page', ['om_oss', 'student', 'kurs']),
       supabaseClient.from('board_roles').select('*').order('sort_order', { ascending: true }),
       supabaseClient.from('documents').select('*').order('sort_order', { ascending: true })
     ]);
 
     // 1. Seksjoner
+    sectionSync.loadFromRows(sectionsRes.data);
     const map = new Map((sectionsRes.data || []).map(s => [s.key, s.content]));
 
     const hero = map.get('om_oss.hero') || {};
@@ -94,6 +98,8 @@ async function loadContent() {
     document.getElementById('someFacebookUrl').value = some.facebook_url ?? DEFAULT_SOME.facebook_url;
     document.getElementById('someInstagramLabel').value = some.instagram_label ?? DEFAULT_SOME.instagram_label;
     document.getElementById('someInstagramUrl').value = some.instagram_url ?? DEFAULT_SOME.instagram_url;
+
+    sectionSync.recordSnapshots(buildSectionsPayload());
 
     // 2. Roller
     const rawRoles = (Array.isArray(rolesRes.data) && rolesRes.data.length > 0)
@@ -516,7 +522,41 @@ function addDocRow() {
   }
 }
 
-async function saveAll({ isAuto = false, triggerBtn = null } = {}) {
+function buildSectionsPayload() {
+  const heroContent = {
+    subheading: document.getElementById('heroSubheading').value.trim(),
+    title: document.getElementById('heroTitle').value.trim()
+  };
+
+  const rawBody = document.getElementById('aboutBody').value.replace(/\r\n/g, '\n').trim();
+  const paragraphs = rawBody
+    ? rawBody.split(/\n\s*\n/).map(block => block.trim()).filter(Boolean)
+    : [];
+
+  const hvemContent = {
+    title: document.getElementById('aboutTitle').value.trim(),
+    lead: document.getElementById('aboutLead').value.trim(),
+    body: rawBody,
+    paragraphs
+  };
+
+  const someContent = {
+    title: document.getElementById('someTitle').value.trim(),
+    text: document.getElementById('someText').value.replace(/\r\n/g, '\n').trim(),
+    facebook_label: document.getElementById('someFacebookLabel').value.trim() || 'Facebook',
+    facebook_url: document.getElementById('someFacebookUrl').value.trim() || '#',
+    instagram_label: document.getElementById('someInstagramLabel').value.trim() || 'Instagram',
+    instagram_url: document.getElementById('someInstagramUrl').value.trim() || '#'
+  };
+
+  return [
+    { key: 'om_oss.hero', page: 'om_oss', content: heroContent, label: 'Topp-banner (Hero)' },
+    { key: 'om_oss.hvem_er_vi', page: 'om_oss', content: hvemContent, label: 'Hvem er vi?' },
+    { key: 'student.some', page: 'student', content: someContent, label: 'Sosiale medier (SoMe-boks)' }
+  ];
+}
+
+async function saveAll({ isAuto = false, triggerBtn = null, force = false } = {}) {
   if (triggerBtn) setButtonSaving(triggerBtn, true);
 
   // Synkroniser alle felter fra DOM-en
@@ -524,52 +564,12 @@ async function saveAll({ isAuto = false, triggerBtn = null } = {}) {
   syncDocsFromDom();
 
   try {
-    // 1. Samle og lagre seksjoner
-    const heroContent = {
-      subheading: document.getElementById('heroSubheading').value.trim(),
-      title: document.getElementById('heroTitle').value.trim()
-    };
-
-    const rawBody = document.getElementById('aboutBody').value.replace(/\r\n/g, '\n').trim();
-    const paragraphs = rawBody
-      ? rawBody.split(/\n\s*\n/).map(block => block.trim()).filter(Boolean)
-      : [];
-
-    const hvemContent = {
-      title: document.getElementById('aboutTitle').value.trim(),
-      lead: document.getElementById('aboutLead').value.trim(),
-      body: rawBody,
-      paragraphs
-    };
-
-    const someContent = {
-      title: document.getElementById('someTitle').value.trim(),
-      text: document.getElementById('someText').value.replace(/\r\n/g, '\n').trim(),
-      facebook_label: document.getElementById('someFacebookLabel').value.trim() || 'Facebook',
-      facebook_url: document.getElementById('someFacebookUrl').value.trim() || '#',
-      instagram_label: document.getElementById('someInstagramLabel').value.trim() || 'Instagram',
-      instagram_url: document.getElementById('someInstagramUrl').value.trim() || '#'
-    };
-
-    const sectionUpserts = [
-      supabaseClient.from('site_sections').upsert({
-        key: 'om_oss.hero',
-        page: 'om_oss',
-        content: heroContent
-      }),
-      supabaseClient.from('site_sections').upsert({
-        key: 'om_oss.hvem_er_vi',
-        page: 'om_oss',
-        content: hvemContent
-      }),
-      supabaseClient.from('site_sections').upsert({
-        key: 'student.some',
-        page: 'student',
-        content: someContent
-      }, { onConflict: 'key' })
-    ];
-
-    await Promise.all(sectionUpserts);
+    // 1. Lagre endrede seksjoner med optimistisk låsing (updated_at)
+    await sectionSync.saveSections(supabaseClient, buildSectionsPayload(), {
+      force,
+      onReload: () => loadContent(),
+      onForceSave: () => saveAll({ isAuto: false, triggerBtn: document.getElementById('saveTopBtn'), force: true })
+    });
 
     // 2. Slett fjernede roller
     if (deletedRoleIds.length > 0) {

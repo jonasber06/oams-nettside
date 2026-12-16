@@ -5,10 +5,13 @@
 import { requireAdmin } from '../auth-guard.js';
 import { showToast, setButtonSaving, createAutoSaver, escapeHtml } from '../ui.js';
 import { createContactItemsEditor, DEFAULT_CONTACT_INFO } from '../contact-items-editor.js';
+import { createSectionSync } from '../section-sync.js';
 
 let supabaseClient = null;
 let autoSaver = null;
 let currentSocials = [];
+
+const sectionSync = createSectionSync();
 
 const contactItemsEditor = createContactItemsEditor({
   containerId: 'contactItemsList',
@@ -86,11 +89,12 @@ async function loadContent() {
   try {
     const { data, error } = await supabaseClient
       .from('site_sections')
-      .select('key, content')
+      .select('key, content, updated_at')
       .eq('page', 'kontakt_oss');
 
     if (error) throw error;
 
+    sectionSync.loadFromRows(data);
     const map = new Map((data || []).map(s => [s.key, s.content]));
 
     // 1. Hero
@@ -113,6 +117,8 @@ async function loadContent() {
       visible: s.visible !== false
     }));
     renderSocialsList();
+
+    sectionSync.recordSnapshots(buildSectionsPayload());
 
   } catch (err) {
     console.error('Feil ved lasting av innhold:', err);
@@ -250,56 +256,47 @@ function addSocialRow() {
 // LAGRING TIL SUPABASE
 // ==============================================================================
 
-async function saveAll({ isAuto = false, triggerBtn = null } = {}) {
-  if (triggerBtn) setButtonSaving(triggerBtn, true);
-
+function buildSectionsPayload() {
   syncSocialsFromDom();
 
+  const heroContent = {
+    subheading: document.getElementById('heroSubheading').value.trim(),
+    title: document.getElementById('heroTitle').value.trim()
+  };
+
+  const contactInfoContent = {
+    title: document.getElementById('contactTitle').value.trim(),
+    subtitle: document.getElementById('contactSubtitle').value.trim(),
+    items: contactItemsEditor.getSerializedItems()
+  };
+
+  const socialsContent = {
+    items: currentSocials.map((soc, idx) => ({
+      id: soc.id || crypto.randomUUID(),
+      platform: soc.platform || 'facebook',
+      label: soc.label,
+      url: soc.url,
+      visible: soc.visible !== false,
+      sort_order: idx + 1
+    }))
+  };
+
+  return [
+    { key: 'kontakt_oss.hero', page: 'kontakt_oss', content: heroContent, label: 'Topp-banner (Hero)' },
+    { key: 'kontakt_oss.kontaktinfo', page: 'kontakt_oss', content: contactInfoContent, label: 'Kontaktinfo' },
+    { key: 'kontakt_oss.socials', page: 'kontakt_oss', content: socialsContent, label: 'Sosiale medier' }
+  ];
+}
+
+async function saveAll({ isAuto = false, triggerBtn = null, force = false } = {}) {
+  if (triggerBtn) setButtonSaving(triggerBtn, true);
+
   try {
-    const heroContent = {
-      subheading: document.getElementById('heroSubheading').value.trim(),
-      title: document.getElementById('heroTitle').value.trim()
-    };
-
-    const contactInfoContent = {
-      title: document.getElementById('contactTitle').value.trim(),
-      subtitle: document.getElementById('contactSubtitle').value.trim(),
-      items: contactItemsEditor.getSerializedItems()
-    };
-
-    const socialsContent = {
-      items: currentSocials.map((soc, idx) => ({
-        id: soc.id || crypto.randomUUID(),
-        platform: soc.platform || 'facebook',
-        label: soc.label,
-        url: soc.url,
-        visible: soc.visible !== false,
-        sort_order: idx + 1
-      }))
-    };
-
-    const upserts = [
-      supabaseClient.from('site_sections').upsert({
-        key: 'kontakt_oss.hero',
-        page: 'kontakt_oss',
-        content: heroContent
-      }, { onConflict: 'key' }),
-      supabaseClient.from('site_sections').upsert({
-        key: 'kontakt_oss.kontaktinfo',
-        page: 'kontakt_oss',
-        content: contactInfoContent
-      }, { onConflict: 'key' }),
-      supabaseClient.from('site_sections').upsert({
-        key: 'kontakt_oss.socials',
-        page: 'kontakt_oss',
-        content: socialsContent
-      }, { onConflict: 'key' })
-    ];
-
-    const results = await Promise.all(upserts);
-    for (const res of results) {
-      if (res.error) throw res.error;
-    }
+    await sectionSync.saveSections(supabaseClient, buildSectionsPayload(), {
+      force,
+      onReload: () => loadContent(),
+      onForceSave: () => saveAll({ isAuto: false, triggerBtn: document.getElementById('saveTopBtn'), force: true })
+    });
 
     if (triggerBtn) setButtonSaving(triggerBtn, false, 'Lagret ✓');
     if (!isAuto) {

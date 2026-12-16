@@ -121,7 +121,10 @@ export function createAutoSaver({ form, onSave, debounceMs = 1000 }) {
       }
     } catch (err) {
       const msg = err?.message || 'Kunne ikke lagre endringer';
-      setStatus('error', msg.length > 38 ? 'Kunne ikke autolagre' : msg, msg);
+      const shortLabel = err?.name === 'SectionConflictError'
+        ? 'Konflikt – noen andre lagret'
+        : (msg.length > 38 ? 'Kunne ikke autolagre' : msg);
+      setStatus('error', shortLabel, msg);
     } finally {
       isSaving = false;
       if (queuedAfterSave) {

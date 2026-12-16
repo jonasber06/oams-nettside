@@ -9,11 +9,14 @@
 import { requireAdmin } from '../auth-guard.js';
 import { showToast, setButtonSaving, createAutoSaver, escapeHtml } from '../ui.js';
 import { createContactItemsEditor, DEFAULT_CONTACT_INFO } from '../contact-items-editor.js';
+import { createSectionSync } from '../section-sync.js';
 
 let supabaseClient = null;
 let autoSaver = null;
 let currentSlides = [];
 let draggedSlideIndex = null;
+
+const sectionSync = createSectionSync();
 
 const contactItemsEditor = createContactItemsEditor({
   containerId: 'contactItemsList',
@@ -74,11 +77,12 @@ async function loadContent() {
   try {
     const { data: sections, error } = await supabaseClient
       .from('site_sections')
-      .select('key, content')
+      .select('key, content, updated_at')
       .in('page', ['forside', 'kontakt_oss']);
 
     if (error) throw error;
 
+    sectionSync.loadFromRows(sections);
     const map = new Map((sections || []).map(s => [s.key, s.content]));
 
     // 1. Intro / Book-oss
@@ -111,6 +115,8 @@ async function loadContent() {
     document.getElementById('contactTitle').value = info.title ?? DEFAULT_CONTACT_INFO.title;
     document.getElementById('contactSubtitle').value = info.subtitle ?? DEFAULT_CONTACT_INFO.subtitle;
     contactItemsEditor.setItems(info.items);
+
+    sectionSync.recordSnapshots(buildSectionsPayload());
 
   } catch (err) {
     console.error('Feil ved lasting av forside-innhold:', err);
@@ -399,59 +405,50 @@ function syncSlidesFromDom() {
 // LAGRING AV ALLE ENDRINGER
 // ==============================================================================
 
-async function saveAll({ isAuto = false, triggerBtn = null } = {}) {
-  if (triggerBtn) setButtonSaving(triggerBtn, true);
-
+function buildSectionsPayload() {
   syncSlidesFromDom();
 
+  const introContent = {
+    title: document.getElementById('introTitle').value.trim(),
+    text: document.getElementById('introText').value.replace(/\r\n/g, '\n').trim(),
+    button_label: document.getElementById('introBtnLabel').value.trim(),
+    button_url: document.getElementById('introBtnUrl').value.trim() || 'bookoss.html'
+  };
+
+  const slideshowContent = {
+    title: document.getElementById('slideshowTitle').value.trim(),
+    subtitle: document.getElementById('slideshowSubtitle').value.trim(),
+    items: currentSlides.map((s, idx) => ({
+      id: s.id || crypto.randomUUID(),
+      url: s.url,
+      caption: s.caption,
+      visible: s.visible !== false,
+      sort_order: idx + 1
+    }))
+  };
+
+  const updatedContactInfo = {
+    title: document.getElementById('contactTitle').value.trim(),
+    subtitle: document.getElementById('contactSubtitle').value.trim(),
+    items: contactItemsEditor.getSerializedItems()
+  };
+
+  return [
+    { key: 'forside.intro', page: 'forside', content: introContent, label: 'Intro- og bookingseksjon' },
+    { key: 'forside.slideshow', page: 'forside', content: slideshowContent, label: 'Bilde-slideshow' },
+    { key: 'kontakt_oss.kontaktinfo', page: 'kontakt_oss', content: updatedContactInfo, label: 'Kontaktinfo' }
+  ];
+}
+
+async function saveAll({ isAuto = false, triggerBtn = null, force = false } = {}) {
+  if (triggerBtn) setButtonSaving(triggerBtn, true);
+
   try {
-    const introContent = {
-      title: document.getElementById('introTitle').value.trim(),
-      text: document.getElementById('introText').value.replace(/\r\n/g, '\n').trim(),
-      button_label: document.getElementById('introBtnLabel').value.trim(),
-      button_url: document.getElementById('introBtnUrl').value.trim() || 'bookoss.html'
-    };
-
-    const slideshowContent = {
-      title: document.getElementById('slideshowTitle').value.trim(),
-      subtitle: document.getElementById('slideshowSubtitle').value.trim(),
-      items: currentSlides.map((s, idx) => ({
-        id: s.id || crypto.randomUUID(),
-        url: s.url,
-        caption: s.caption,
-        visible: s.visible !== false,
-        sort_order: idx + 1
-      }))
-    };
-
-    const updatedContactInfo = {
-      title: document.getElementById('contactTitle').value.trim(),
-      subtitle: document.getElementById('contactSubtitle').value.trim(),
-      items: contactItemsEditor.getSerializedItems()
-    };
-
-    const upserts = [
-      supabaseClient.from('site_sections').upsert({
-        key: 'forside.intro',
-        page: 'forside',
-        content: introContent
-      }, { onConflict: 'key' }),
-      supabaseClient.from('site_sections').upsert({
-        key: 'forside.slideshow',
-        page: 'forside',
-        content: slideshowContent
-      }, { onConflict: 'key' }),
-      supabaseClient.from('site_sections').upsert({
-        key: 'kontakt_oss.kontaktinfo',
-        page: 'kontakt_oss',
-        content: updatedContactInfo
-      }, { onConflict: 'key' })
-    ];
-
-    const results = await Promise.all(upserts);
-    for (const res of results) {
-      if (res.error) throw res.error;
-    }
+    await sectionSync.saveSections(supabaseClient, buildSectionsPayload(), {
+      force,
+      onReload: () => loadContent(),
+      onForceSave: () => saveAll({ isAuto: false, triggerBtn: document.getElementById('saveTopBtn'), force: true })
+    });
 
     if (triggerBtn) setButtonSaving(triggerBtn, false, 'Lagret ✓');
     if (!isAuto) {
