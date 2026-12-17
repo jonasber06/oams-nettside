@@ -1,6 +1,7 @@
 // JavaScript for OAMS Website (Clean & Modern)
 
 document.addEventListener('DOMContentLoaded', () => {
+  const MOBILE_NAV_BREAKPOINT = 1024;
   const header = document.getElementById('masthead');
   const mobileMenuBtn = document.getElementById('mobileMenuBtn');
   const mainNav = document.getElementById('mainNav');
@@ -29,7 +30,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Close when clicking outside on mobile
     document.addEventListener('click', (e) => {
-      if (window.innerWidth <= 860 && mainNav.classList.contains('is-open')) {
+      if (window.innerWidth <= MOBILE_NAV_BREAKPOINT && mainNav.classList.contains('is-open')) {
         if (!mainNav.contains(e.target) && !mobileMenuBtn.contains(e.target)) {
           mainNav.classList.remove('is-open');
           mobileMenuBtn.setAttribute('aria-expanded', 'false');
@@ -40,7 +41,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Close when clicking direct anchor links on mobile
     mainNav.querySelectorAll('a:not(.has-dropdown > a)').forEach((anchor) => {
       anchor.addEventListener('click', () => {
-        if (window.innerWidth <= 860) {
+        if (window.innerWidth <= MOBILE_NAV_BREAKPOINT) {
           mainNav.classList.remove('is-open');
           mobileMenuBtn.setAttribute('aria-expanded', 'false');
         }
@@ -53,7 +54,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const link = item.querySelector('.nav-link');
     if (link) {
       link.addEventListener('click', (e) => {
-        if (window.innerWidth <= 860) {
+        if (window.innerWidth <= MOBILE_NAV_BREAKPOINT) {
           const isOpen = item.classList.contains('dropdown-open');
           const clickedChevron = Boolean(e.target.closest('.chevron-down'));
 
@@ -188,9 +189,41 @@ function initFrontpageSlideshow() {
     }
   };
 
+  const viewport = slideshow.querySelector('.slideshow-viewport');
+  let touchStartX = 0;
+  let touchStartY = 0;
+
+  const onTouchStart = (e) => {
+    const touch = e.changedTouches?.[0];
+    if (!touch) return;
+    touchStartX = touch.clientX;
+    touchStartY = touch.clientY;
+    stopAutoPlay();
+  };
+
+  const onTouchEnd = (e) => {
+    const touch = e.changedTouches?.[0];
+    if (!touch) return;
+    const dx = touch.clientX - touchStartX;
+    const dy = touch.clientY - touchStartY;
+
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+      if (dx < 0) {
+        nextSlide();
+      } else {
+        prevSlide();
+      }
+    }
+    startAutoPlay();
+  };
+
   if (prevBtn) prevBtn.addEventListener('click', onPrevClick);
   if (nextBtn) nextBtn.addEventListener('click', onNextClick);
   if (dotsContainer) dotsContainer.addEventListener('click', onDotClick);
+  if (viewport) {
+    viewport.addEventListener('touchstart', onTouchStart, { passive: true });
+    viewport.addEventListener('touchend', onTouchEnd, { passive: true });
+  }
 
   slideshow.addEventListener('mouseenter', stopAutoPlay);
   slideshow.addEventListener('mouseleave', startAutoPlay);
@@ -202,6 +235,10 @@ function initFrontpageSlideshow() {
     if (prevBtn) prevBtn.removeEventListener('click', onPrevClick);
     if (nextBtn) nextBtn.removeEventListener('click', onNextClick);
     if (dotsContainer) dotsContainer.removeEventListener('click', onDotClick);
+    if (viewport) {
+      viewport.removeEventListener('touchstart', onTouchStart);
+      viewport.removeEventListener('touchend', onTouchEnd);
+    }
     slideshow.removeEventListener('mouseenter', stopAutoPlay);
     slideshow.removeEventListener('mouseleave', startAutoPlay);
     slideshow.removeEventListener('focusin', stopAutoPlay);
